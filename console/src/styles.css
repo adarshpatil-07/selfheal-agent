@@ -131,6 +131,9 @@ h1 { margin-bottom: 5px; font-family: "Segoe UI", Arial, sans-serif; font-size: 
 .approval-request { margin-top: 14px; padding-top: 12px; border-top: 1px solid #f1eadc; }
 .approval-action { color: #26334b; font-size: 12px; font-weight: 700; text-transform: capitalize; }
 .approval-request p { margin: 5px 0 0; color: #778398; font-size: 10px; line-height: 1.6; }
+.approval-context { margin-top: 9px; padding: 8px 10px; border-left: 2px solid #dfc28f; background: #fbfaf7; }
+.approval-context p { margin: 0; }
+.approval-context p + p { margin-top: 5px; }
 .approval-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 13px; }
 .approval-buttons { display: flex; gap: 7px; }
 .button-deny { min-height: 32px; border-color: #e7e9ef; color: #68758a; background: white; }

@@ -10,7 +10,7 @@ The project addresses a common reliability gap: **an application can return a su
 
 Our simulated ticketing platform, TicketHub, demonstrates this problem. A checkout request may return successfully and create an order even though the background worker never issues the ticket. SelfHeal looks beyond basic uptime checks and verifies the complete checkout-to-ticket journey.
 
-> **Implementation status:** The repository contains the core simulated service, agent workflow, risk-based approval flow, recovery verification and operator dashboard. Olostep integration, complete end-to-end test evidence and production deployment should be treated as in progress until implemented and verified. See [`docs/stage results.md`](docs/stage%20results.md) for the current status.
+> **Implementation status:** The repository contains the TicketHub service, LangGraph agent, risk-based approval flow, checkout verification, Olostep Search integration, operator dashboard, and protected deployment templates. Unit tests and the production console build have been run; live service scenarios and remote deployment are not verified in this environment. See [`docs/stage results.md`](docs/stage%20results.md) for evidence and remaining blockers.
 
 ---
 
@@ -74,7 +74,7 @@ flowchart TD
 
 1. **Detect:** Check metrics, worker status, queue state and a real checkout probe. Look for orders created without tickets being issued.
 2. **Investigate:** Collect service metrics, API/worker logs, queue information and probe results.
-3. **External evidence:** The planned Olostep integration retrieves relevant public technical references. Local telemetry remains the source of truth for TicketHub's state.
+3. **External evidence:** Optional Olostep Search retrieves public technical references. Local telemetry remains the source of truth for TicketHub's state.
 4. **Hypothesise and plan:** Use LLM-assisted reasoning and deterministic fallback to formulate a diagnosis and recovery plan.
 5. **Authorise:** Apply the fixed risk policy. Medium- and high-risk actions require human approval.
 6. **Act:** Call only supported TicketHub recovery operations.
@@ -176,10 +176,10 @@ Safety rules:
 | Database | SQLite |
 | Worker | Python |
 | LLM | Gemini / OpenAI API |
-| Web research | Olostep Search and Scrape APIs (integration in progress) |
+| Web research | Optional Olostep Search integration |
 | Frontend | React, Vite |
 | Local infrastructure | Docker Compose |
-| Planned production web server | Nginx |
+| Production web server | Nginx |
 
 Prometheus, Grafana and OpenTelemetry were suggested tools in the problem statement; they are not mandatory components of the current implementation.
 
@@ -189,6 +189,9 @@ Prometheus, Grafana and OpenTelemetry were suggested tools in the problem statem
 selfheal-agent/
 ├── agent/
 │   ├── main.py
+│   ├── olostep_client.py
+│   ├── test_agent.py
+│   ├── Dockerfile
 │   ├── policy.yaml
 │   └── requirements.txt
 ├── service/
@@ -202,6 +205,10 @@ selfheal-agent/
 │   ├── .env.example
 │   └── README.md
 ├── eval/
+├── deploy/
+│   ├── docker-compose.yml
+│   ├── nginx.conf
+│   └── README.md
 ├── docs/
 │   ├── CONTRACT.md
 │   ├── roadmap.md
@@ -222,7 +229,7 @@ This is a high-level map of the main areas; the actual repository tree is author
 - Python compatible with the project dependencies
 - Node.js and npm compatible with the Vite project
 - An optional supported LLM API key
-- An Olostep API key when its integration is ready to be enabled
+- An optional Olostep API key for external search evidence
 
 ### 1. Clone the repository
 
@@ -293,7 +300,7 @@ Open a third terminal:
 
 ```bash
 cd console
-npm install
+npm ci
 cp .env.example .env
 ```
 
@@ -323,15 +330,17 @@ Example variables used by the agent:
 
 ```env
 SERVICE_URL=http://localhost:8000
+AGENT_URL=http://localhost:9000
 
 LLM_PROVIDER=gemini
 LLM_API_KEY=
 
 OLOSTEP_ENABLED=0
 OLOSTEP_API_KEY=
+CORS_ORIGINS=http://localhost:5173,http://localhost:4173
 ```
 
-The current source supports `gemini` and `openai` provider names. Confirm the exact provider settings and model identifiers against the current implementation.
+The source supports `gemini` and `openai`; if either provider is unset or unavailable, the agent falls back to deterministic reasoning. Olostep Search is optional, disabled by default, and uses no raw logs in its query.
 
 ### Console `.env`
 
@@ -345,14 +354,14 @@ VITE_MOCK=0
 
 ### Olostep
 
-When the integration is implemented, configure the key on the agent server only:
+To enable external search, configure the key on the agent server only:
 
 ```env
 OLOSTEP_ENABLED=1
 OLOSTEP_API_KEY=your_olostep_api_key
 ```
 
-Keep it disabled until a valid key is configured and the integration is ready.
+The agent emits an external-evidence event even when search is disabled or unavailable, and continues with local telemetry. Search is bounded to three calls per incident. Never add the key to a `VITE_` variable.
 
 ## Dashboard and demo
 
@@ -362,7 +371,7 @@ The dashboard is intended to be the primary operator and evaluator interface. It
 2. **Failure simulation:** scenario selection, inject and reset controls.
 3. **Live metrics:** orders, tickets, queue depth, worker status and request errors.
 4. **Incident timeline:** detection, investigation, hypothesis, plan, action and outcome.
-5. **External evidence:** Olostep query, source titles, domains and links when integrated.
+5. **External evidence:** Olostep query, source titles, domains and links when available.
 6. **Human approval:** action, risk, explanation, approve and deny controls.
 7. **Verification:** three probe results, timestamps and ticket IDs.
 8. **Incident report:** hypothesis, evidence, action, approval and final outcome.
@@ -375,7 +384,7 @@ The dashboard is intended to be the primary operator and evaluator interface. It
 2. Inject `poison_message`.
 3. Explain how checkout can appear successful while the ticket is missing.
 4. Show the agent detecting the mismatch.
-5. Show local evidence and Olostep references, once integrated.
+5. Show local evidence and the optional Olostep references.
 6. Show the `dead_letter_head` plan and its medium-risk classification.
 7. Approve the action.
 8. Show the recovery action result.
@@ -405,7 +414,7 @@ Intended flow:
 1. Gather local metrics, logs, queue information and checkout-probe evidence.
 2. Build a sanitised technical query from observed symptoms.
 3. Search relevant public documentation with Olostep.
-4. Optionally scrape selected pages for additional context.
+4. Page scraping is optional and is not part of the current agent implementation.
 5. Emit an `external_evidence` incident event with source metadata.
 6. Display source links in the dashboard.
 7. Use the results as supporting context for hypothesis and planning.
@@ -447,7 +456,7 @@ The intended production-style demo topology is a single Linux VM:
 
 The detailed plan is in [`docs/Technical Specification & Development Plan.md`](docs/Technical%20Specification%20%26%20Development%20Plan.md).
 
-Before claiming production deployment is complete, add and test the agent deployment configuration, Nginx, HTTPS, access controls, CORS, health checks and process restart behaviour.
+The deployment templates include the agent/console containers, Nginx, HTTPS certificate mounts, Basic Auth, CORS configuration and health checks. Validate them on a running Linux Docker host before relying on them for a demo.
 
 ### Security requirements
 
@@ -468,7 +477,7 @@ Proposed task ownership based on the team's available hardware:
 
 | Member | Machine | Primary responsibility |
 |---|---|---|
-| Pari | RTX 3050, 16 GB RAM | Agent reasoning, Olostep integration and LLM experiments |
+| Pari | RTX 3050, 16 GB RAM | Agent reasoning, Olostep/LLM runtime validation |
 | Priyanshu | Intel i5-10310U, 16 GB RAM | TicketHub backend, Redis/worker, Docker and service reliability |
 | Yash | Intel i5-1135G7, 8 GB RAM | React dashboard, incident timeline and frontend integration |
 | Adarsh | Intel i3-2328M, 8 GB RAM | Integration coordination, evaluation, documentation and demo preparation |

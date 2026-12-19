@@ -44,7 +44,7 @@ The current repository already contains the following implementation:
 
 The repository describes three failure scenarios: `poison_message`, `slow_db`, and `corrupt_queue`. The agent's checkout verification expects three successful probes over approximately twenty seconds.
 
-**Important baseline caveats:** the root `.env.example` is incomplete for LLM configuration; the current hypothesis node uses a rule-selected action even when an LLM response is available; Olostep is specified in the API contract but is not yet integrated into the agent source; and the full multi-component workflow has not been independently verified by this document's author.
+**Current implementation snapshot:** the root environment template includes the service, agent, LLM, Olostep and CORS variables. The agent validates LLM action candidates against local evidence and a fixed action policy, falls back deterministically, and integrates optional Olostep Search before hypothesis generation. The console displays external sources and operator evidence. Focused agent tests and a production console build have passed locally; full service scenarios and remote deployment remain unverified.
 
 ## 4. Roadmap overview
 
@@ -58,6 +58,13 @@ The repository describes three failure scenarios: `poison_message`, `slow_db`, a
 | 5. Evaluation and reliability | Repeatable proof, failure handling and metrics | Critical | Test matrix passes and results are recorded |
 | 6. Deployment | Stable demo environment with protected APIs | High | Remote browser demo works end-to-end |
 | 7. Presentation | Clear 4–6 minute technical demonstration | High | Team can show the failure, investigation, recovery and proof |
+
+### Current progress snapshot
+
+- Agent policy, candidate validation, Olostep Search fallback, approval handling, reports and repeated-probe verification are implemented; the focused agent suite passes 17 tests.
+- Console external-evidence/approval context is implemented and the production Vite build succeeds.
+- Service and deployment Compose files pass configuration validation. The Docker Desktop Linux engine is unavailable here, so no container startup or live scenario has been verified.
+- Olostep/LLM credentials and a remote deployment are unavailable; live provider and remote acceptance checks remain open.
 
 ---
 
@@ -318,7 +325,7 @@ Agent server ----HTTPS----> Olostep API
 11. Run the full test matrix against the deployed URLs.
 12. Keep a reset procedure ready before the live presentation.
 
-**Deployment caveat:** the repository currently documents the console build and the service Docker Compose setup, but does not yet provide a complete production Compose stack, agent container image, Nginx configuration, TLS configuration, authentication layer or CI/CD deployment workflow. Those are deployment tasks, not existing features. The exact commands and templates must be tested against the final repository before being treated as production-ready.
+**Deployment caveat:** the repository now includes a production Compose file, agent and console container definitions, Nginx reverse proxy, TLS mounts, Basic Auth and health checks. These templates have not been verified against a running Docker daemon or a remote VM. No deployed environment is claimed.
 
 **Security requirements before exposing the demo**
 - Do not expose Redis to the public internet.

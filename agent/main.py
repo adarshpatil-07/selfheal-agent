@@ -352,6 +352,13 @@ def local_evidence(evidence: dict[str, Any]) -> dict[str, Any]:
 def action_supported_by_evidence(action: Any, evidence: dict[str, Any]) -> bool:
     if not isinstance(action, str) or action not in POLICY:
         return False
+    attempted = {
+        item.get("action")
+        for item in evidence.get("previous_actions", [])
+        if isinstance(item, dict)
+    }
+    if action in attempted:
+        return False
     local = local_evidence(evidence)
     text = evidence_text(local)
     queue = local.get("queue") or {}
@@ -712,6 +719,13 @@ async def authorize(state: IncidentState) -> dict[str, Any]:
     approval = Approval(approval_id, incident_id, action, risk, reason)
     approvals[approval_id] = approval
     incidents[incident_id].status = "awaiting_approval"
+    expected_impact = {
+        "clear_db_lock": "Clear the simulated database lock so ticket inserts can proceed.",
+        "dead_letter_head": "Remove the repeatedly failing queue head and resume processing.",
+        "scale_worker": "Increase worker capacity to reduce the supported queue backlog.",
+        "purge_queue": "Remove queued messages, including malformed messages, to restore processing.",
+    }.get(action, "Apply the proposed service recovery action.")
+    evidence = local_evidence(state.get("evidence", {}))
     await emit(
         incident_id,
         "approval_requested",
@@ -723,6 +737,13 @@ async def authorize(state: IncidentState) -> dict[str, Any]:
             "action": action,
             "risk": risk,
             "reason": reason,
+            "expected_impact": expected_impact,
+            "evidence": {
+                "metrics": evidence.get("metrics", {}),
+                "queue": evidence.get("queue", {}),
+                "api_logs": evidence.get("api_logs", [])[-5:],
+                "worker_logs": evidence.get("worker_logs", [])[-5:],
+            },
         },
     )
     await approval.ready.wait()
@@ -894,11 +915,37 @@ async def escalate(state: IncidentState) -> dict[str, Any]:
 async def report(state: IncidentState) -> dict[str, Any]:
     incident = incidents[state["incident_id"]]
     outcome = incident.status
+    evidence = state.get("evidence", {})
+    metrics = evidence.get("metrics", {})
+    queue = evidence.get("queue", {})
+    external = state.get("external_evidence") or {}
+    approval_events = [
+        event
+        for event in incident.events
+        if event.get("type") in {"approval_requested", "approval_resolved"}
+    ]
+    approval_summary = [
+        {
+            "type": event["type"],
+            "risk": event.get("risk"),
+            **(event.get("data") or {}),
+        }
+        for event in approval_events
+    ]
     facts = {
         "incident_id": incident.incident_id,
         "outcome": outcome,
         "scenario_hint": incident.scenario_hint,
         "hypothesis": state.get("hypothesis"),
+        "plan": state.get("plan"),
+        "local_evidence": {
+            "metrics": metrics,
+            "queue": queue,
+            "api_logs": evidence.get("api_logs", [])[-5:],
+            "worker_logs": evidence.get("worker_logs", [])[-5:],
+        },
+        "external_evidence": external,
+        "approvals": approval_summary,
         "actions": state.get("action_history", []),
         "verification_results": state.get("verification_results", []),
         "escalation_reason": state.get("escalation_reason"),
@@ -918,6 +965,12 @@ async def report(state: IncidentState) -> dict[str, Any]:
         + json.dumps(facts, ensure_ascii=True, default=str)
     )
     summary, _ = await llm_or_fallback(summary_prompt, fallback_summary, "report")
+    if outcome == "escalated" and any(
+        phrase in summary.lower()
+        for phrase in ("resolved", "recovered", "successful", "successfully")
+    ):
+        logger.warning("Replacing success-claiming summary for escalated incident %s", incident.incident_id)
+        summary = fallback_summary
     lines = [
         f"# SelfHeal incident report: {incident.incident_id}",
         "",
@@ -929,9 +982,50 @@ async def report(state: IncidentState) -> dict[str, Any]:
         "",
         summary,
         "",
-        "## Actions",
+        "## Hypothesis and evidence",
         "",
+        state.get("hypothesis", "No diagnosis was completed."),
+        "",
+        "### Local evidence",
+        "",
+        f"- Orders: {metrics.get('orders_total', 'unknown')}; tickets issued: "
+        f"{metrics.get('tickets_issued_total', 'unknown')}.",
+        f"- Worker alive: {metrics.get('worker_alive', 'unknown')}; queue depth: "
+        f"{queue.get('depth', metrics.get('queue_depth', 'unknown'))}; oldest message age: "
+        f"{queue.get('oldest_age_s', metrics.get('oldest_msg_age_s', 'unknown'))} seconds.",
+        f"- Queue head attempts: {queue.get('head_attempts', 'unknown')}; last error: "
+        f"{queue.get('head_last_error') or 'none reported'}.",
     ]
+    for label, key in (("API", "api_logs"), ("Worker", "worker_logs")):
+        log_lines = evidence.get(key, [])[-5:]
+        if log_lines:
+            lines.append(f"- Recent {label} logs: " + " | ".join(str(item)[:300] for item in log_lines))
+    lines.extend(["", "### Olostep external references", ""])
+    lines.append(f"- Search status: {external.get('status', 'not available')}.")
+    if external.get("query"):
+        lines.append(f"- Query: {external['query']}")
+    if external.get("summary"):
+        lines.append(f"- {external['summary']}")
+    sources = external.get("sources", [])
+    if sources:
+        for source in sources:
+            lines.append(
+                f"- [{source.get('title', 'External reference')}]({source.get('url', '')})"
+                + (f" — {source['snippet']}" if source.get("snippet") else "")
+            )
+    else:
+        lines.append("- No external sources were retrieved; local telemetry remained authoritative.")
+    lines.extend(["", "## Recovery plan", "", state.get("plan", "No action plan was produced."), "", "## Approval", ""])
+    if approval_summary:
+        for item in approval_summary:
+            decision = item.get("decision", "pending")
+            lines.append(
+                f"- `{item.get('action', 'unknown action')}` ({item.get('risk', 'unknown')} risk): "
+                f"{decision}. {item.get('reason', '')}"
+            )
+    else:
+        lines.append("- No human approval was required.")
+    lines.extend(["", "## Actions", ""])
     action_history = state.get("action_history", [])
     if action_history:
         for item in action_history:
@@ -948,8 +1042,13 @@ async def report(state: IncidentState) -> dict[str, Any]:
     if verification:
         for item in verification:
             probe = item.get("probe", {})
+            check_name = (
+                f"probe {item['probe_number']}"
+                if item.get("probe_number") is not None
+                else "action check"
+            )
             lines.append(
-                f"- Attempt {item.get('attempt')}, probe {item.get('probe_number', '—')}: "
+                f"- Attempt {item.get('attempt')}, {check_name}: "
                 f"{'PASS' if item.get('ok') else 'FAIL'} — "
                 f"{probe.get('detail', item.get('detail', 'No details available.'))}"
             )
@@ -966,6 +1065,14 @@ async def report(state: IncidentState) -> dict[str, Any]:
                 state.get("escalation_reason", "Automated recovery could not be verified."),
             ]
         )
+    remaining_risks = state.get("escalation_reason")
+    if not remaining_risks:
+        remaining_risks = (
+            "No active failure was observed after verification; continue normal monitoring."
+            if outcome == "resolved"
+            else "Recovery did not complete; operator investigation is required."
+        )
+    lines.extend(["", "## Remaining risks", "", remaining_risks])
     markdown = "\n".join(lines)
     incident.report = markdown
     await emit(

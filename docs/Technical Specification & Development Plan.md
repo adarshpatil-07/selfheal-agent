@@ -116,12 +116,12 @@ Operators need a system that:
 | Risk policy and approval endpoints | Implemented in source |
 | Checkout-based verification | Implemented in source |
 | React/Vite dashboard and mock mode | Implemented in source |
-| LLM provider calls | Implemented, but environment template/configuration needs completion |
-| LLM-selected action | Not fully implemented; current code keeps the rule-based action |
-| Olostep API integration | Contract documented; agent integration still to be built |
-| Dashboard Olostep evidence display | To be built |
+| LLM provider calls | Implemented for Gemini/OpenAI with deterministic fallback |
+| LLM-selected action | Candidate parsed and checked against evidence, allow-list and prior attempts |
+| Olostep API integration | Optional Search client and LangGraph evidence node implemented |
+| Dashboard Olostep evidence display | Search query, summaries, source links and approval evidence rendered |
 | Full end-to-end test evidence | Not established by source inspection |
-| Production deployment stack | Not yet supplied as a complete deployment configuration |
+| Production deployment stack | Compose, Dockerfiles and Nginx template present; remote runtime not verified |
 
 ## 5. Repository layout
 
@@ -326,7 +326,7 @@ Search request example:
 }
 ```
 
-Search results provide a structured list of links with URLs, titles and descriptions. Scrape selected relevant URLs when full page content is needed. Use the official Olostep API documentation for the exact current request and response schema.
+Search results provide structured links with URLs, titles and descriptions. The current client uses `POST /v1/searches` with `{query, limit: 5, fast_mode: true}` and reads `result.links[]`. Requests use an eight-second timeout; 401/402, 429, other HTTP errors and network/JSON failures produce an unavailable evidence result so local recovery continues. The current agent does not call `/v1/scrapes`; scraping is optional and not implemented. See the [official Search API reference](https://docs.olostep.com/api-reference/searches/create) and [Search guide](https://docs.olostep.com/features/search).
 
 ### 8.4 Event model
 
@@ -339,7 +339,7 @@ The event model includes:
 - optional `risk`
 - optional `data`
 
-The documented event types include `detected`, `observation`, `hypothesis`, `plan`, `approval_requested`, `approval_resolved`, `action`, `verification`, `escalation`, `resolved`, `report`, and the planned `external_evidence`.
+The event types include `detected`, `observation`, `external_evidence`, `hypothesis`, `plan`, `approval_requested`, `approval_resolved`, `action`, `verification`, `escalation`, `resolved` and `report`.
 
 ## 9. LLM and decision design
 
@@ -379,19 +379,17 @@ Before an action can run:
 ### 10.1 Why it adds value
 Local logs tell SelfHeal what happened inside TicketHub. Olostep can provide public documentation and troubleshooting references that help explain known infrastructure behaviour. This adds a research step to the investigation without turning the project into a generic web-search chatbot.
 
-### 10.2 Recommended implementation
-Create an isolated module, for example `agent/olostep_client.py`, with:
+### 10.2 Current implementation
+`agent/olostep_client.py` provides:
 - environment-based enable/disable;
 - bearer-authenticated HTTP client;
 - request timeout;
-- bounded retries for transient errors;
 - maximum three calls per incident;
 - sanitised query builder;
 - result normalisation;
-- optional scrape of selected sources;
 - clear error/fallback behaviour.
 
-Keep provider-specific response parsing out of the LangGraph node.
+The LangGraph external-evidence node runs after local investigation and before hypothesis generation. Search sources and response summaries are emitted as an `external_evidence` event and shown in the console. Search calls are limited to three per incident. Optional page scraping is not currently used.
 
 ### 10.3 Query construction
 Build queries from classified symptoms, not raw unrestricted logs. Remove:
@@ -491,6 +489,7 @@ Recommended template to maintain (verify variable names against implementation b
 
 ```env
 SERVICE_URL=http://localhost:8000
+AGENT_URL=http://localhost:9000
 
 LLM_PROVIDER=gemini
 LLM_API_KEY=
@@ -498,6 +497,7 @@ LLM_API_KEY=
 OLOSTEP_ENABLED=0
 OLOSTEP_API_KEY=
 
+CORS_ORIGINS=http://localhost:5173,http://localhost:4173
 LOG_LEVEL=INFO
 ```
 
@@ -657,21 +657,9 @@ This is a practical starting point, not a tested sizing guarantee.
 13. Run the end-to-end test matrix.
 14. Save a known-good reset state and prepare a recovery/fallback procedure.
 
-### 14.4 Deployment files still required
+### 14.4 Deployment files and verification status
 
-The current repository does not establish a complete production deployment. Before claiming production deployment is complete, add and test:
-- an agent Dockerfile or a documented systemd unit;
-- production Compose orchestration or a clearly maintained split-service runbook;
-- Nginx configuration;
-- TLS setup;
-- authentication/access restriction for operator and admin routes;
-- production CORS allow-list;
-- health/readiness checks;
-- log rotation and restart policy;
-- backup/reset procedure;
-- optional CI workflow for tests and frontend build.
-
-Do not claim a deployment provider is configured until a real deployed URL has been tested.
+The repository includes `deploy/docker-compose.yml`, agent and console Dockerfiles, an Nginx reverse-proxy configuration, TLS certificate mounts, HTTP Basic Auth and health checks. These templates have not been verified against a running Docker daemon in the current environment, and no remote VM deployment has been completed.
 
 ### 14.5 Critical security notes
 The service has administrative and chaos endpoints that can mutate the simulated system. The agent has endpoints that start incidents and approve actions. Do not expose these unauthenticated to the public internet.
@@ -756,16 +744,16 @@ A scenario is passed only when:
 
 1. **In-memory incident state:** current agent code stores incidents and approvals in process memory. Restarting the agent can lose active incidents/approvals. Keep one agent process for the demo or add persistent state before production.
 2. **Single-process assumptions:** do not horizontally scale the agent without moving incident/approval state to shared persistence.
-3. **CORS:** current source uses permissive CORS. Restrict origins before deployment.
+3. **CORS:** both APIs accept configurable origins. Local contract mode allows open CORS by default; set `CORS_ORIGINS` to the actual console origin for deployment.
 4. **Authentication:** API contract describes open CORS and does not establish an authentication layer. Protect the demo at the network/proxy layer or implement auth.
 5. **Scenario hints:** hints are useful for deterministic demos but can leak the answer to the diagnostic logic. Include blind diagnosis tests.
-6. **LLM action selection:** current code uses the rule-based action as the actual action, even if the LLM returns another candidate. Complete the validation design before describing it as LLM-selected autonomous action.
-7. **Olostep not yet wired:** contract documentation alone is not an integration. Add client, node, event and UI support.
+6. **LLM action selection:** model output is only a candidate. Deterministic evidence checks, prior-action rejection and the fixed policy remain authoritative.
+7. **Olostep:** Search is integrated but optional. Live API results require a configured key and have not been verified here; page scraping is not implemented.
 8. **Mock mode:** scripted UI events are not evidence of a real backend recovery.
 9. **Action success versus service recovery:** only end-to-end verification can establish recovery.
 10. **SQLite and Redis volumes:** persistent state can contaminate repeated demos. Provide a reset procedure and do not casually delete volumes.
 11. **External content:** Olostep content is untrusted and may be stale or misleading. Preserve source links and prefer local telemetry for service state.
-12. **No actual deployment proof:** a deployment recipe is not a deployed and verified system.
+12. **No actual deployment proof:** deployment files are present, but no remote deployment has been completed and verified.
 
 ## 18. Team ownership
 

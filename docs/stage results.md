@@ -24,16 +24,9 @@ Do not change a status to `Passed` based only on code inspection.
 
 ## 2. Executive summary
 
-The repository already contains a working-shaped foundation for the SelfHeal concept: a simulated TicketHub service, Redis-backed queue and worker, chaos scenarios, a LangGraph agent API, risk-based approval flow, checkout-based verification and a React/Vite operator console.
+The repository contains the simulated TicketHub service, Redis-backed worker, chaos scenarios, LangGraph agent, risk-based approvals, checkout verification, React/Vite console, optional Olostep Search integration and deployment templates. The LLM action is treated as a candidate and checked against evidence and policy. Incident reports include local evidence, external references, approval decisions, actions, verification and remaining risk.
 
-The main remaining engineering gaps are:
-1. Olostep is described in `docs/CONTRACT.md`, but its API is not yet wired into the agent workflow.
-2. The console needs a clear panel for external evidence and source links.
-3. LLM configuration needs to be made reproducible through the environment template.
-4. The current agent uses a rule-based action choice even when an LLM response is available; action selection should be improved and safely validated.
-5. Full end-to-end runtime testing and deployed-demo verification must be performed and recorded.
-
-This is a source review snapshot, not a claim that all components have passed live tests.
+Focused agent unit tests and a production console build have passed locally. Live service scenarios, Olostep API calls, and remote deployment remain unverified. Docker is installed but its Linux engine is not running in this environment, and no provider credentials are configured. This is not a claim of full end-to-end completion.
 
 ## 3. Stage-by-stage results
 
@@ -110,7 +103,7 @@ This is a source review snapshot, not a claim that all components have passed li
 
 ### Stage 5 — LangGraph recovery agent
 
-**Status:** Implemented in source; partially implemented in decision quality; runtime not verified.
+**Status:** Implemented in source; focused unit tests passed; service runtime not verified.
 
 **Present**
 - FastAPI agent API.
@@ -120,16 +113,13 @@ This is a source review snapshot, not a claim that all components have passed li
 - Approval endpoints.
 - Retry/action-history handling.
 
-**Important limitation**
-- The current hypothesis code computes a rule-based fallback action and assigns that action as the selected action even if the LLM returns a different action. The LLM contributes summary/reason text, but its action choice is not currently authoritative.
-- The optional `scenario_hint` can influence rule-based diagnosis. A blind diagnosis test without a hint is required.
+**Safety behaviour**
+- An LLM-proposed action is accepted only when it is on the fixed allow-list, supported by current local evidence, and has not already been attempted.
+- Deterministic rule-based selection remains available when the LLM is unavailable or returns malformed output.
+- Scenario hints are excluded from action-selection evidence; blind-diagnosis tests are included.
 
 **Remaining**
-- Make LLM action a candidate only.
-- Validate it against evidence, allow-list and policy.
-- Keep deterministic fallback.
-- Test LLM outage, malformed output and contradictory output.
-- Test diagnosis without scenario hint.
+- Full runtime diagnosis without scenario hints still needs a live service run.
 
 ### Stage 6 — Risk policy and human approval
 
@@ -185,73 +175,45 @@ This is a source review snapshot, not a claim that all components have passed li
 - Pending approval list and approve/deny controls.
 - Final report rendering.
 - Scripted mock mode.
-- Production static build command documented.
+- External evidence panel with query, summary, source links and snippets.
+- Approval panel displays action risk, expected impact and relevant telemetry.
+- Mock reports explicitly state that no real verification occurred.
 
 **Remaining**
 - Test real API mode with both backends running.
-- Improve visual hierarchy for the live judge demonstration.
-- Add Olostep evidence/source panel.
-- Make mock mode unmistakable.
 - Test SSE reconnect and disconnected-backend behaviour.
-- Build and serve production static assets.
+- Build and serve production static assets in the target environment.
 
 ### Stage 9 — LLM integration
 
-**Status:** Partially implemented; configuration needs completion; runtime not verified.
+**Status:** Implemented in source; provider calls not live-verified.
 
 **Present**
 - Source contains provider calls for Gemini and OpenAI.
 - LLM response parsing.
 - Rule-based fallback when provider configuration/call fails.
 
-**Known issue**
-- Root `.env.example` currently contains `LLM_API_KEY` and `SERVICE_URL`, but the code also reads `LLM_PROVIDER`. A fresh setup using only the example file will not enable the LLM provider path.
+**Configuration**
+- Root `.env.example` contains `LLM_PROVIDER`, `LLM_API_KEY` and `AGENT_URL`. No live provider key is configured in this environment.
 
 **Remaining**
-- Add `LLM_PROVIDER` to the environment template.
-- Document provider-specific setup.
-- Test both successful LLM response and fallback.
-- Correct the action-candidate validation described in Stage 5.
-- Do not commit real API keys.
+- Live Gemini/OpenAI calls and successful response parsing need provider credentials for runtime verification.
+- Fallback, malformed output and contradictory candidate paths are covered by local unit tests.
+- No real API key is committed.
 
 ### Stage 10 — Olostep integration
 
-**Status:** Documented / specified; not implemented in reviewed agent source.
+**Status:** Implemented in source; live API not verified.
 
 **Present**
-- `docs/CONTRACT.md` describes:
-  - `OLOSTEP_API_KEY`;
-  - `OLOSTEP_ENABLED=1`;
-  - `external_evidence` event;
-  - source fields;
-  - maximum three calls per incident;
-  - placement after observation and before hypothesis.
-
-**Not yet present in reviewed agent source**
-- Olostep API client.
-- Search request.
-- Optional scrape request.
-- Result normalisation.
-- LangGraph external-evidence node.
-- Emitted `external_evidence` event from a real Olostep response.
-- Dashboard display of external sources.
-
-**Implementation plan**
-- Use Olostep Search to discover relevant public documentation.
-- Optionally scrape one or two selected pages for Markdown.
-- Sanitise all queries and never send secrets/customer data.
-- Treat results as untrusted context.
-- Continue local diagnosis if Olostep is disabled or unavailable.
-- Add visible source links to the incident timeline.
-
-**Acceptance evidence required**
-- A real incident ID with an `external_evidence` event.
-- At least one source URL visible in the console.
-- A test proving the incident continues when Olostep is disabled/unavailable.
+- `agent/olostep_client.py` calls the official `POST /v1/searches` endpoint, sanitises symptom queries, normalises HTTPS sources, handles unavailable/disabled states and enforces a three-call per-incident limit.
+- The LangGraph emits `external_evidence` after local observation and before hypothesis generation; the console displays the query and source links.
+- Automated tests cover query sanitisation, source filtering, disabled mode, call limit and network failure fallback.
+- Optional scraping is not implemented. A configured key is required to verify live source retrieval.
 
 ### Stage 11 — Testing and evaluation
 
-**Status:** Test material exists; complete end-to-end results not verified.
+**Status:** Focused agent tests and console production build passed; full end-to-end results not verified.
 
 **Present**
 - An evaluation/smoke-test area exists.
@@ -320,18 +282,18 @@ This is a source review snapshot, not a claim that all components have passed li
 | Corrupt queue scenario | Implemented by contract/source review | Not verified here |
 | Custom metrics/logs/queue inspection | Implemented | Not verified here |
 | LangGraph workflow | Implemented | Not verified here |
-| LLM provider calls | Partially implemented/configuration gap | Not verified here |
-| LLM action selection | Incomplete | Not verified here |
+| LLM provider calls | Implemented with fallback | Live provider not verified |
+| LLM action selection | Candidate validation implemented | Unit tested; live scenario not verified |
 | Risk policy | Implemented | Not verified here |
 | Human approval | Implemented | Not verified here |
 | Corrective actions | Implemented | Not verified here |
 | Checkout verification | Implemented | Not verified here |
 | React dashboard | Implemented | Not verified here |
 | Mock mode | Implemented | Not verified here |
-| Olostep API | Not implemented in agent source | Not verified |
-| Olostep dashboard panel | Not implemented | Not verified |
+| Olostep Search API | Implemented in agent source | Unit tested; live API not verified |
+| Olostep dashboard panel | Implemented | Production build tested |
 | Complete e2e evaluation | Not established | Not verified |
-| Production deployment | Not established | Not verified |
+| Production deployment templates | Present | Docker engine unavailable; not deployed |
 
 ## 5. Actual test results log
 
@@ -339,32 +301,32 @@ This is a source review snapshot, not a claim that all components have passed li
 
 | Test ID | Date/time | Commit SHA | Scenario | Expected result | Actual result | Status | Evidence |
 |---|---|---|---|---|---|---|---|
+| U01 | 2026-12-19 18:18 +05:30 | `8c9ecafc6a0770be0ac4358973b1b876447c9bb0` + uncommitted changes | Agent unit suite | Safety checks and fallbacks pass | 17 tests pass | Passed | `python -m unittest discover -s agent -p 'test_*.py' -v` |
+| U02 | 2026-12-19 18:18 +05:30 | `8c9ecafc6a0770be0ac4358973b1b876447c9bb0` + uncommitted changes | Console production build | Vite creates static bundle | Build succeeds | Passed | `npm run build` in `console/` |
+| U03 | 2026-12-19 18:18 +05:30 | `8c9ecafc6a0770be0ac4358973b1b876447c9bb0` + uncommitted changes | Service/deploy runtime | Docker Compose services start | Compose config validation succeeds; Docker Desktop Linux engine is unavailable | Blocked | `docker compose config --quiet`; `docker ps` could not connect to `dockerDesktopLinuxEngine` |
 | T01 | Pending | Pending | Healthy baseline | No recovery required | Not run | Not run | Pending |
 | T02 | Pending | Pending | Poison message | Dead-letter + verified recovery | Not run | Not run | Pending |
 | T03 | Pending | Pending | Slow DB | Clear lock + verified recovery | Not run | Not run | Pending |
 | T04 | Pending | Pending | Corrupt queue | Approval required; denial escalates | Not run | Not run | Pending |
-| T05 | Pending | Pending | Medium-risk denial | No action; escalation | Not run | Not run | Pending |
+| T05 | 2026-12-19 | `8c9ecafc6a0770be0ac4358973b1b876447c9bb0` + uncommitted changes | Medium-risk denial (unit) | No action is authorised | Denial returns `authorized: false`; no action event emitted | Passed (unit) | U01 |
 | T06 | Pending | Pending | High-risk denial | No purge; escalation | Not run | Not run | Pending |
-| T07 | Pending | Pending | LLM unavailable | Safe fallback | Not run | Not run | Pending |
-| T08 | Pending | Pending | Olostep unavailable | Local workflow continues | Not run | Not run | Pending |
+| T07 | 2026-12-19 | `8c9ecafc6a0770be0ac4358973b1b876447c9bb0` + uncommitted changes | LLM unavailable/malformed output (unit) | Safe fallback | Deterministic action selected | Passed (unit) | U01 |
+| T08 | 2026-12-19 | `8c9ecafc6a0770be0ac4358973b1b876447c9bb0` + uncommitted changes | Olostep unavailable (unit) | Local workflow continues | Client returns unavailable without raising | Passed (client unit) | U01 |
 | T09 | Pending | Pending | Olostep enabled | Evidence event and sources visible | Not run | Not run | Pending |
-| T10 | Pending | Pending | Failed verification | Not marked resolved | Not run | Not run | Pending |
+| T10 | 2026-12-19 | `8c9ecafc6a0770be0ac4358973b1b876447c9bb0` + uncommitted changes | Stall returns during verification (unit) | Not marked resolved | Three probes run; returned stall makes verification fail | Passed (unit) | U01 |
 | T11 | Pending | Pending | Deployed demo | Complete scenario works remotely | Not run | Not run | Pending |
 
 ## 6. Current blockers and next actions
 
 | Priority | Task | Suggested owner |
 |---|---|---|
-| P0 | Make fresh-clone environment setup reproducible | Adarsh + Priyanshu |
-| P0 | Run all three service chaos scenarios | Priyanshu |
-| P0 | Complete and test end-to-end recovery flow | Pari + Priyanshu |
-| P0 | Implement Olostep client and agent node | Pari |
-| P0 | Render Olostep evidence and sources in console | Yash |
-| P0 | Test approval/denial and verification failure | Adarsh + Pari |
-| P1 | Complete LLM environment configuration and action validation | Pari |
-| P1 | Improve judge-facing dashboard layout | Yash |
-| P1 | Prepare protected deployment and runbook | Priyanshu + Adarsh |
-| P1 | Record test evidence and final screenshots | Adarsh + all |
+| P0 | Start Docker Desktop/Linux engine and run the service, all chaos scenarios and full recovery flows | Priyanshu + Pari |
+| P0 | Verify live Olostep Search with a valid server-side key | Pari |
+| P0 | Exercise real API mode, SSE reconnect and approvals in a browser | Yash |
+| P0 | Run end-to-end approval/denial and returned-stall scenarios | Adarsh + Pari |
+| P1 | Verify live Gemini/OpenAI paths with credentials | Pari |
+| P1 | Validate the protected deployment Compose stack on Linux and deploy only when infrastructure is available | Priyanshu + Adarsh |
+| P1 | Capture final live-demo evidence and screenshots | Adarsh + all |
 
 ## 7. Release checklist
 
@@ -390,7 +352,7 @@ This is a source review snapshot, not a claim that all components have passed li
 
 As of the repository review snapshot dated 19 December 2026, SelfHeal has a substantial implementation foundation: simulated service, queue/worker, chaos scenarios, LangGraph orchestration, policy-based approvals, checkout verification and an operator dashboard are present in source.
 
-The project should not yet be described as fully completed or production-deployed. Olostep integration, dashboard evidence presentation, LLM action validation, complete end-to-end test evidence and protected deployment remain work items. Update this document as the team runs tests and merges changes.
+The project should not yet be described as fully end-to-end tested or production-deployed. Core agent safety, Olostep fallback, report details and console build have focused test evidence. Live Docker-backed scenarios, live provider calls, browser integration and remote deployment remain open.
 
 ---
 

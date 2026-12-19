@@ -658,23 +658,39 @@ function App() {
                   <span className="section-kicker">OPERATOR ACTION REQUIRED</span>
                   <h3>Approval request</h3>
                 </div>
-                <span className="risk-badge risk-medium">Review</span>
+                <span className="risk-badge risk-medium">Approval pending</span>
               </div>
-              {pendingForIncident.length > 0 ? pendingForIncident.map((approval) => (
-                <div className="approval-request" key={approval.approval_id}>
-                  <div className="approval-action">{approval.action.replaceAll("_", " ")}</div>
-                  <p>{approval.reason || "The agent is requesting permission to proceed with this action."}</p>
-                  <div className="approval-footer">
-                    <span className={`risk-badge risk-${approval.risk || "medium"}`}>{approval.risk || "medium"} risk</span>
-                    <div className="approval-buttons">
-                      <button className="button button-deny" onClick={() => handleApproval(approval, "deny")} disabled={busy !== ""}>Deny</button>
-                      <button className="button button-approve" onClick={() => handleApproval(approval, "approve")} disabled={busy !== ""}>
-                        {busy === approval.approval_id ? "Submitting…" : "Approve action"}
-                      </button>
+              {pendingForIncident.length > 0 ? pendingForIncident.map((approval) => {
+                const requestEvent = events.find((event) =>
+                  event.type === "approval_requested"
+                  && event.data?.approval_id === approval.approval_id,
+                );
+                const context = requestEvent?.data || {};
+                const evidence = context.evidence || {};
+                const evidenceMetrics = evidence.metrics || {};
+                const evidenceQueue = evidence.queue || {};
+                return (
+                  <div className="approval-request" key={approval.approval_id}>
+                    <div className="approval-action">{approval.action.replaceAll("_", " ")}</div>
+                    <p>{approval.reason || "The agent is requesting permission to proceed with this action."}</p>
+                    {requestEvent && (
+                      <div className="approval-context">
+                        <p><strong>Expected impact:</strong> {context.expected_impact || "Apply the proposed recovery action."}</p>
+                        <p><strong>Evidence:</strong> orders {formatNumber(evidenceMetrics.orders_total)}, tickets {formatNumber(evidenceMetrics.tickets_issued_total)}, queue depth {formatNumber(evidenceQueue.depth)}, oldest message {formatAge(evidenceQueue.oldest_age_s)}.</p>
+                      </div>
+                    )}
+                    <div className="approval-footer">
+                      <span className={`risk-badge risk-${approval.risk || "medium"}`}>{approval.risk || "medium"} risk</span>
+                      <div className="approval-buttons">
+                        <button className="button button-deny" onClick={() => handleApproval(approval, "deny")} disabled={busy !== ""}>Deny</button>
+                        <button className="button button-approve" onClick={() => handleApproval(approval, "approve")} disabled={busy !== ""}>
+                          {busy === approval.approval_id ? "Submitting…" : "Approve action"}
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              )) : (
+                );
+              }) : (
                 <div className="approval-request">
                   <div className="approval-action">Waiting for approval details</div>
                   <p>The incident requested operator approval. The pending approval is not available yet; it will be refreshed with the next incident update.</p>
@@ -787,12 +803,13 @@ function App() {
                 {verificationEvents.map((event, index) => {
                   const result = event.data || {};
                   const probe = result.probe || {};
-                  const passed = result.ok === true;
+                  const isProbe = Number.isInteger(result.probe_number);
+                  const passed = result.ok === true || result.passed === true;
                   return (
                     <article className={`probe-row ${passed ? "probe-pass" : "probe-fail"}`} key={`${eventKey(event)}-${index}`}>
                       <span className="probe-status">{passed ? "PASS" : "FAIL"}</span>
                       <div>
-                        <strong>Probe {result.probe_number || index + 1}</strong>
+                        <strong>{isProbe ? `Probe ${result.probe_number}` : "Action result"}</strong>
                         <span>{probe.order_id ? `Order ${probe.order_id}` : event.detail}</span>
                         {probe.ticket_id && <span>Ticket {probe.ticket_id}</span>}
                         <time>{formatTime(event.ts)}</time>
