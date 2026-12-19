@@ -546,21 +546,23 @@ function App() {
           <span className={`environment-pill ${MOCK_MODE ? "mock" : ""}`}>
             <span className="environment-dot" />{MOCK_MODE ? "MOCK MODE" : `${ENVIRONMENT} environment`}
           </span>
-          <span className={`connection-pill ${metricsError ? "disconnected" : "connected"}`}>
-            <i />TicketHub {metricsError ? "offline" : metrics ? "connected" : "checking"}
-          </span>
-          <span className={`connection-pill ${metricsError ? "disconnected" : metrics ? "connected" : ""}`}>
-            <i />Redis {metricsError ? "unavailable" : metrics ? "connected" : "checking"}
-          </span>
-          <span className={`connection-pill ${agentHealth === "offline" ? "disconnected" : agentHealth === "connected" ? "connected" : ""}`}>
-            <i />Agent {agentHealth === "mock" ? "mock" : agentHealth}
-          </span>
-          <span className={`connection-pill ${workerAlive === false ? "disconnected" : workerAlive === true ? "connected" : ""}`}>
-            <i />Worker {workerAlive == null ? "unknown" : workerAlive ? "online" : "offline"}
-          </span>
-          <span className={`connection-pill ${incidentStatus === "escalated" ? "disconnected" : incidentStatus === "resolved" ? "connected" : ""}`}>
-            <i />Incident {STATUS_COPY[incidentStatus] || "idle"}
-          </span>
+          <div className="service-statuses" aria-label="Service connections">
+            <span className={`connection-pill ${metricsError ? "disconnected" : "connected"}`}>
+              <i />TicketHub {metricsError ? "offline" : metrics ? "connected" : "checking"}
+            </span>
+            <span className={`connection-pill ${metricsError ? "disconnected" : metrics ? "connected" : ""}`}>
+              <i />Redis {metricsError ? "unavailable" : metrics ? "connected" : "checking"}
+            </span>
+            <span className={`connection-pill ${agentHealth === "offline" ? "disconnected" : agentHealth === "connected" ? "connected" : ""}`}>
+              <i />Agent {agentHealth === "mock" ? "mock" : agentHealth}
+            </span>
+            <span className={`connection-pill ${workerAlive === false ? "disconnected" : workerAlive === true ? "connected" : ""}`}>
+              <i />Worker {workerAlive == null ? "unknown" : workerAlive ? "online" : "offline"}
+            </span>
+            <span className={`connection-pill ${incidentStatus === "escalated" ? "disconnected" : incidentStatus === "resolved" ? "connected" : ""}`}>
+              <i />Incident {STATUS_COPY[incidentStatus] || "idle"}
+            </span>
+          </div>
           <span className="operator-avatar" title="Operator">OP</span>
         </div>
       </header>

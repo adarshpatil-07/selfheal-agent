@@ -226,3 +226,6 @@ __marimo__/
 node_modules/
 *.db
 .venv/
+
+.vscode/settings.json
+deploy/secrets/htpasswd
