@@ -1,0 +1,6 @@
+actions:
+  restart_worker: low
+  clear_db_lock: medium
+  dead_letter_head: medium
+  scale_worker: medium
+  purge_queue: high
