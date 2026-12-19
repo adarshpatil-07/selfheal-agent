@@ -1,5 +1,7 @@
 import json
 import logging
+import os
+import sqlite3
 import time
 import uuid
 from datetime import datetime, timezone
@@ -36,9 +38,14 @@ logger = logging.getLogger("selfheal.api")
 redis_client = redis.Redis.from_url(REDIS_URL, decode_responses=True)
 
 app = FastAPI(title="TicketHub", version="1.0.0")
+ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "*").split(",")
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -125,6 +132,13 @@ async def count_http_requests(request, call_next):
 
 @app.get("/health")
 def health() -> dict[str, str]:
+    try:
+        redis_client.ping()
+        with connect_db() as connection:
+            connection.execute("SELECT 1")
+    except (redis.RedisError, sqlite3.Error) as error:
+        logger.warning("TicketHub readiness check failed: %s", type(error).__name__)
+        raise HTTPException(status_code=503, detail="Service dependency is unavailable") from error
     return {"status": "ok"}
 
 

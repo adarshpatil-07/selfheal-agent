@@ -3,11 +3,13 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 const SERVICE_URL = (import.meta.env.VITE_SERVICE_URL || "http://localhost:8000").replace(/\/+$/, "");
 const AGENT_URL = (import.meta.env.VITE_AGENT_URL || "http://localhost:9000").replace(/\/+$/, "");
 const MOCK_MODE = import.meta.env.VITE_MOCK === "1";
+const ENVIRONMENT = import.meta.env.VITE_ENVIRONMENT || (MOCK_MODE ? "DEMO" : "LOCAL");
 const SCENARIOS = ["poison_message", "slow_db", "corrupt_queue"];
 
 const EVENT_STYLE = {
   detected: { icon: "!", label: "Detected" },
   observation: { icon: "◉", label: "Observation" },
+  external_evidence: { icon: "↗", label: "External evidence" },
   hypothesis: { icon: "?", label: "Hypothesis" },
   plan: { icon: "↗", label: "Plan" },
   approval_requested: { icon: "Ⅱ", label: "Approval" },
@@ -65,6 +67,19 @@ function formatTime(value) {
   return Number.isNaN(date.getTime())
     ? String(value)
     : date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+function safeSourceUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+function sourceDomain(value) {
+  return safeSourceUrl(value)?.hostname || "External source";
 }
 
 function reportText(value) {
@@ -173,6 +188,7 @@ function App() {
   const [scenario, setScenario] = useState(SCENARIOS[0]);
   const [metrics, setMetrics] = useState(null);
   const [metricsError, setMetricsError] = useState("");
+  const [agentHealth, setAgentHealth] = useState("unknown");
   const [incidentId, setIncidentId] = useState("");
   const [incidentStatus, setIncidentStatus] = useState("");
   const [events, setEvents] = useState([]);
@@ -254,6 +270,28 @@ function App() {
       window.clearInterval(timer);
     };
   }, [incidentStatus]);
+
+  useEffect(() => {
+    let active = true;
+    const checkAgent = async () => {
+      if (MOCK_MODE) {
+        if (active) setAgentHealth("mock");
+        return;
+      }
+      try {
+        await requestJson(`${AGENT_URL}/health`);
+        if (active) setAgentHealth("connected");
+      } catch {
+        if (active) setAgentHealth("offline");
+      }
+    };
+    checkAgent();
+    const timer = window.setInterval(checkAgent, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   useEffect(() => {
     if (!incidentId || MOCK_MODE) {
@@ -441,10 +479,10 @@ function App() {
     }
 
     const followup = [
-      [500, { type: "action", title: "Worker restarted", detail: "The approved restart action completed successfully.", risk: "medium" }],
-      [1350, { type: "verification", title: "Checkout probes passing", detail: "Three consecutive checkout probes completed successfully.", risk: "low" }],
-      [1900, { type: "resolved", title: "Incident resolved", detail: "Ticket issuance recovered and the queue is draining normally.", risk: "low" }],
-      [2050, { type: "report", title: "Final report ready", detail: "# Recovery report\n\n**Outcome:** Resolved. The worker recovered after the approved restart.\n\n- Checkout probes passed 3 times.\n- Ticket issuance resumed.\n- Queue depth is returning to normal.", data: { report: "# Recovery report\n\n**Outcome:** Resolved. The worker recovered after the approved restart.\n\n- Checkout probes passed 3 times.\n- Ticket issuance resumed.\n- Queue depth is returning to normal." } }],
+      [500, { type: "action", title: "Mock action illustration (not executed)", detail: "This scripted event did not call the service or restart a worker.", risk: "medium" }],
+      [1350, { type: "verification", title: "Mock verification illustration (not run)", detail: "This scripted event does not perform checkout probes or verify ticket issuance.", risk: "low" }],
+      [1900, { type: "resolved", title: "Mock scenario complete (not a recovery)", detail: "Demo sequence ended. No service recovery was performed or verified.", risk: "low" }],
+      [2050, { type: "report", title: "Mock-only report ready", detail: "# MOCK MODE — Scripted demonstration\n\n**Outcome:** Simulation only. No corrective action was executed and no real checkout or ticket issuance was verified.\n\n- The timeline is scripted sample data.\n- No service recovery is claimed.", data: { report: "# MOCK MODE — Scripted demonstration\n\n**Outcome:** Simulation only. No corrective action was executed and no real checkout or ticket issuance was verified.\n\n- The timeline is scripted sample data.\n- No service recovery is claimed." } }],
     ];
     followup.forEach(([delay, event]) => {
       const timer = window.setTimeout(() => addEvent({ incident_id: incidentId, ts: new Date().toISOString(), ...event }), delay);
@@ -479,6 +517,12 @@ function App() {
 
   const metricValues = metrics || {};
   const workerAlive = metricValues.worker_alive;
+  const orderTicketGap = Math.max(
+    0,
+    Number(metricValues.orders_total || 0) - Number(metricValues.tickets_issued_total || 0),
+  );
+  const externalEvidenceEvents = events.filter((event) => event.type === "external_evidence");
+  const verificationEvents = events.filter((event) => event.type === "verification");
   const pendingForIncident = pendingApprovals.filter((approval) => approval.incident_id === incidentId);
   const resolvedApprovalIds = new Set(events
     .filter((event) => event.type === "approval_resolved")
@@ -500,7 +544,22 @@ function App() {
         </a>
         <div className="topbar-right">
           <span className={`environment-pill ${MOCK_MODE ? "mock" : ""}`}>
-            <span className="environment-dot" />{MOCK_MODE ? "Mock environment" : "Live environment"}
+            <span className="environment-dot" />{MOCK_MODE ? "MOCK MODE" : `${ENVIRONMENT} environment`}
+          </span>
+          <span className={`connection-pill ${metricsError ? "disconnected" : "connected"}`}>
+            <i />TicketHub {metricsError ? "offline" : metrics ? "connected" : "checking"}
+          </span>
+          <span className={`connection-pill ${metricsError ? "disconnected" : metrics ? "connected" : ""}`}>
+            <i />Redis {metricsError ? "unavailable" : metrics ? "connected" : "checking"}
+          </span>
+          <span className={`connection-pill ${agentHealth === "offline" ? "disconnected" : agentHealth === "connected" ? "connected" : ""}`}>
+            <i />Agent {agentHealth === "mock" ? "mock" : agentHealth}
+          </span>
+          <span className={`connection-pill ${workerAlive === false ? "disconnected" : workerAlive === true ? "connected" : ""}`}>
+            <i />Worker {workerAlive == null ? "unknown" : workerAlive ? "online" : "offline"}
+          </span>
+          <span className={`connection-pill ${incidentStatus === "escalated" ? "disconnected" : incidentStatus === "resolved" ? "connected" : ""}`}>
+            <i />Incident {STATUS_COPY[incidentStatus] || "idle"}
           </span>
           <span className="operator-avatar" title="Operator">OP</span>
         </div>
@@ -559,6 +618,12 @@ function App() {
           </div>
           {metricsError && <span className="inline-error">{metricsError}</span>}
         </div>
+        {orderTicketGap > 0 && (
+          <div className="mismatch-alert" role="status">
+            <strong>Silent failure signal</strong>
+            <span>{formatNumber(orderTicketGap)} accepted order(s) have not yet produced a ticket.</span>
+          </div>
+        )}
         <div className="metrics-grid">
           <MetricCard label="Orders" value={formatNumber(metricValues.orders_total)} note="Total accepted" icon="↗" />
           <MetricCard label="Tickets issued" value={formatNumber(metricValues.tickets_issued_total)} note="Successfully delivered" icon="✳" />
@@ -648,10 +713,89 @@ function App() {
                         </div>
                         <h3>{event.title || style.label}</h3>
                         {event.detail && <p>{event.detail}</p>}
+                        {event.type === "external_evidence" && Array.isArray(event.data?.sources) && (
+                          <ul className="timeline-source-list">
+                            {event.data.sources.map((source, sourceIndex) => {
+                              const url = safeSourceUrl(source.url);
+                              return url ? (
+                                <li key={`${source.url}-${sourceIndex}`}>
+                                  <a href={url.href} target="_blank" rel="noreferrer noopener">
+                                    {source.title || sourceDomain(source.url)}
+                                  </a>
+                                </li>
+                              ) : null;
+                            })}
+                          </ul>
+                        )}
                         <div className="timeline-badges">
                           {event.risk && <span className={`risk-badge risk-${event.risk}`}>{event.risk} risk</span>}
                           {event.type === "approval_requested" && approval && <span className="risk-badge risk-medium">Action: {approval.action.replaceAll("_", " ")}</span>}
                         </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          <section className="evidence-section panel">
+            <div className="panel-heading">
+              <div>
+                <span className="section-kicker">OLoSTEP / WEB RESEARCH</span>
+                <h2>External evidence</h2>
+              </div>
+              <span className="evidence-count">{externalEvidenceEvents.reduce(
+                (total, event) => total + (event.data?.sources?.length || 0),
+                0,
+              )} sources</span>
+            </div>
+            {externalEvidenceEvents.length === 0 ? (
+              <p className="panel-empty">No external research recorded for this incident. Local service telemetry remains the source of truth.</p>
+            ) : externalEvidenceEvents.map((event, eventIndex) => (
+              <div className="evidence-entry" key={`${eventKey(event)}-${eventIndex}`}>
+                <p>{event.data?.summary || event.detail}</p>
+                {event.data?.query && <div className="evidence-query"><strong>Search:</strong> {event.data.query}</div>}
+                {Array.isArray(event.data?.sources) && event.data.sources.map((source, sourceIndex) => {
+                  const url = safeSourceUrl(source.url);
+                  if (!url) return null;
+                  return (
+                    <article className="source-card" key={`${source.url}-${sourceIndex}`}>
+                      <div className="source-domain">{sourceDomain(source.url)}</div>
+                      <a href={url.href} target="_blank" rel="noreferrer noopener">{source.title || sourceDomain(source.url)}</a>
+                      {source.snippet && <p>{source.snippet}</p>}
+                    </article>
+                  );
+                })}
+              </div>
+            ))}
+            <p className="evidence-disclaimer">External references are untrusted context. Local TicketHub telemetry determines incident state and recovery.</p>
+          </section>
+
+          <section className="verification-section panel">
+            <div className="panel-heading">
+              <div>
+                <span className="section-kicker">END-TO-END PROOF</span>
+                <h2>Recovery verification</h2>
+              </div>
+              <span className="evidence-count">{verificationEvents.length} probes</span>
+            </div>
+            {verificationEvents.length === 0 ? (
+              <p className="panel-empty">No recovery probes have been recorded.</p>
+            ) : (
+              <div className="probe-list">
+                {verificationEvents.map((event, index) => {
+                  const result = event.data || {};
+                  const probe = result.probe || {};
+                  const passed = result.ok === true;
+                  return (
+                    <article className={`probe-row ${passed ? "probe-pass" : "probe-fail"}`} key={`${eventKey(event)}-${index}`}>
+                      <span className="probe-status">{passed ? "PASS" : "FAIL"}</span>
+                      <div>
+                        <strong>Probe {result.probe_number || index + 1}</strong>
+                        <span>{probe.order_id ? `Order ${probe.order_id}` : event.detail}</span>
+                        {probe.ticket_id && <span>Ticket {probe.ticket_id}</span>}
+                        <time>{formatTime(event.ts)}</time>
                       </div>
                     </article>
                   );
