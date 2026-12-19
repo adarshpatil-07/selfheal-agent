@@ -28,3 +28,9 @@ Event: {incident_id,ts,type,title,detail,risk?:"low"|"medium"|"high",data?:{}}
 types: detected, observation, hypothesis, plan, approval_requested, approval_resolved, action, verification, escalation, resolved, report
 Policy: low auto-runs; medium and high need human approval.
 Verification: full checkout probe passes 3 times over ~20s.
+
+## Olostep (agent only)
+Env: OLOSTEP_API_KEY, OLOSTEP_ENABLED=1
+New event type: external_evidence
+data: {query, provider:"olostep", cached:bool, summary, sources:[{title,url,snippet}]}
+Emitted after "observation" and before "hypothesis". Max 3 Olostep calls per incident.
