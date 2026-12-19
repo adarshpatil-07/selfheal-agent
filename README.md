@@ -11,4 +11,16 @@ Adarsh Patil, Priyanshu Dhude, Pari Gupta, Yashraj Khobragadee
 - /docs: architecture, scenarios, evaluation
 
 ## Run
-Coming soon
+
+### Console
+
+Run the operator dashboard with:
+
+```sh
+cd console
+npm install
+copy .env.example .env
+npm run dev
+```
+
+Set `VITE_SERVICE_URL` and `VITE_AGENT_URL` in `console/.env` to the service and agent API URLs. Set `VITE_MOCK=1` to try the scripted console demo without the backends. See [console/README.md](console/README.md) for details.
