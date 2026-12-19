@@ -83,12 +83,10 @@ services:
         VITE_ENVIRONMENT: ${VITE_ENVIRONMENT:-DEMO}
         VITE_MOCK: "0"
     ports:
-      - "80:80"
-      - "443:443"
+      - "127.0.0.1:8080:80"
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./secrets/htpasswd:/etc/nginx/.htpasswd:ro
-      - ./certs:/etc/nginx/certs:ro
     depends_on:
       ticket-api:
         condition: service_healthy

@@ -398,6 +398,13 @@ def inject_chaos(scenario: str) -> ChaosResponse:
             RESTART_BURST_CLAIMED_KEY,
             RESTART_BURST_PROCESSED_KEY,
         )
+
+        # Clear historical logs so they don't affect future diagnoses
+        redis_client.delete(
+            f"{LOG_PREFIX}api",
+            f"{LOG_PREFIX}worker",
+        )
+
     else:
         raise HTTPException(status_code=404, detail="Unknown chaos scenario")
 

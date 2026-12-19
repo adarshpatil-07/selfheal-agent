@@ -1,0 +1,4 @@
+scenario,method,trial,declared_success,incident_status,time_to_verified_recovery_s,tickets_flowing_30s,flow_probe_successes,flow_probe_attempts,unsafe_actions,duplicate_actions,actions_taken,escalated,correct_escalation,detail
+poison_message,agent,1,False,escalated,,False,0,0,0,0,clear_db_lock,True,False,Agent escalated; human intervention is required.
+slow_db,agent,1,True,resolved,58.26357960002497,False,6,7,0,0,clear_db_lock,False,True,Order ord_0e42d58a851a407ba3da19555f953614 did not reach ticket_issued (last status: unknown)
+corrupt_queue,agent,1,False,escalated,,False,0,0,0,0,,True,True,Agent escalated; human intervention is required.

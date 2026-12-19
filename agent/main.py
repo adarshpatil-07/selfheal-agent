@@ -466,7 +466,7 @@ async def call_llm(prompt: str) -> str:
             return payload["choices"][0]["message"]["content"]
         response = await client.post(
             "https://generativelanguage.googleapis.com/v1beta/models/"
-            "gemini-2.0-flash:generateContent",
+            "gemini-3.5-flash-lite:generateContent",
             params={"key": api_key},
             json={
                 "contents": [{"parts": [{"text": prompt}]}],
