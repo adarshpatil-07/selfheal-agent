@@ -510,6 +510,13 @@ SelfHeal is a controlled demonstration system for a simulated service. It is not
 
 ---
 
+## Contributors
+
+- [adarshpatil-07](https://github.com/adarshpatil-07)
+- [MithunX7](https://github.com/MithunX7)
+
+---
+
 ## The core idea
 
 **SelfHeal does not just ask whether a service is alive. It asks whether the user can complete the operation.**
