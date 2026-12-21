@@ -389,7 +389,8 @@ SelfHeal is currently a controlled demonstration system built around a simulated
 
 - [adarshpatil-07](https://github.com/adarshpatil-07)
 - [MithunX7](https://github.com/MithunX7)
-
+- [gpari4348-sudo](https://github.com/gpari4348-sudo)
+- 
 ---
 
 <p align="center">
