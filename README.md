@@ -471,19 +471,6 @@ The deployment templates include the agent/console containers, Nginx, HTTPS cert
 
 A deployment guide is not proof of a live deployment. Record a public URL and successful end-to-end test only after verifying them.
 
-## Team responsibilities
-
-Proposed task ownership based on the team's available hardware:
-
-| Member | Machine | Primary responsibility |
-|---|---|---|
-| Pari | RTX 3050, 16 GB RAM | Agent reasoning, Olostep/LLM runtime validation |
-| Priyanshu | Intel i5-10310U, 16 GB RAM | TicketHub backend, Redis/worker, Docker and service reliability |
-| Yash | Intel i5-1135G7, 8 GB RAM | React dashboard, incident timeline and frontend integration |
-| Adarsh | Intel i3-2328M, 8 GB RAM | Integration coordination, evaluation, documentation and demo preparation |
-
-The final application should not depend on local GPU inference. Hosted LLM APIs and deterministic fallback allow it to run on ordinary hardware.
-
 ## Documentation
 
 | Document | Purpose |
