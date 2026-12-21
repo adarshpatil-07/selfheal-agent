@@ -7,18 +7,18 @@ const ENVIRONMENT = import.meta.env.VITE_ENVIRONMENT || (MOCK_MODE ? "DEMO" : "L
 const SCENARIOS = ["poison_message", "slow_db", "corrupt_queue"];
 
 const EVENT_STYLE = {
-  detected: { icon: "!", label: "Detected" },
-  observation: { icon: "◉", label: "Observation" },
-  external_evidence: { icon: "↗", label: "External evidence" },
-  hypothesis: { icon: "?", label: "Hypothesis" },
-  plan: { icon: "↗", label: "Plan" },
-  approval_requested: { icon: "Ⅱ", label: "Approval" },
-  approval_resolved: { icon: "✓", label: "Approval decision" },
-  action: { icon: "⚙", label: "Action" },
-  verification: { icon: "⌕", label: "Verification" },
-  escalation: { icon: "↑", label: "Escalation" },
-  resolved: { icon: "✓", label: "Resolved" },
-  report: { icon: "▤", label: "Report" },
+  detected: { icon: "D", label: "Detected" },
+  observation: { icon: "O", label: "Observation" },
+  external_evidence: { icon: "E", label: "External evidence" },
+  hypothesis: { icon: "H", label: "Hypothesis" },
+  plan: { icon: "P", label: "Plan" },
+  approval_requested: { icon: "A", label: "Approval" },
+  approval_resolved: { icon: "A", label: "Approval decision" },
+  action: { icon: "A", label: "Action" },
+  verification: { icon: "V", label: "Verification" },
+  escalation: { icon: "X", label: "Escalation" },
+  resolved: { icon: "R", label: "Resolved" },
+  report: { icon: "R", label: "Report" },
 };
 
 const STATUS_COPY = {
@@ -28,6 +28,17 @@ const STATUS_COPY = {
   resolved: "Resolved",
   escalated: "Escalated",
 };
+
+const EXECUTION_STAGES = [
+  { label: "Signal", types: ["detected"] },
+  { label: "Evidence", types: ["observation", "external_evidence"] },
+  { label: "Assessment", types: ["hypothesis"] },
+  { label: "Plan", types: ["plan"] },
+  { label: "Approval", types: ["approval_requested", "approval_resolved"] },
+  { label: "Action", types: ["action"] },
+  { label: "Verification", types: ["verification"] },
+  { label: "Outcome", types: ["resolved", "escalation", "report"] },
+];
 
 function eventKey(event) {
   return [event.ts, event.type, event.title, event.detail].join("|");
@@ -107,7 +118,7 @@ function InlineMarkdown({ text }) {
 }
 
 function MarkdownReport({ markdown }) {
-  if (!markdown) return <p className="report-placeholder">The agent's final report will appear here.</p>;
+  if (!markdown) return <p className="report-placeholder">The agent’s final report will appear here.</p>;
 
   const blocks = [];
   let paragraph = [];
@@ -154,7 +165,7 @@ function MarkdownReport({ markdown }) {
     } else if (heading) {
       flushParagraph();
       flushList();
-      const level = heading[1].length;
+      const level = heading[1].length + 2;
       const Tag = `h${level}`;
       blocks.push(<Tag key={`h-${blocks.length}`}><InlineMarkdown text={heading[2]} /></Tag>);
     } else if (bullet) {
@@ -171,16 +182,13 @@ function MarkdownReport({ markdown }) {
   return <div className="markdown-report">{blocks}</div>;
 }
 
-function MetricCard({ label, value, note, icon, tone = "" }) {
+function MetricCard({ label, value, note, tone = "" }) {
   return (
-    <article className={`metric-card ${tone}`}>
-      <div className="metric-top">
-        <span className="metric-label">{label}</span>
-        <span className="metric-icon" aria-hidden="true">{icon}</span>
-      </div>
+    <div className={`metric-card ${tone}`}>
+      <span className="metric-label">{label}</span>
       <strong className="metric-value">{value}</strong>
       <span className="metric-note">{note}</span>
-    </article>
+    </div>
   );
 }
 
@@ -536,131 +544,192 @@ function App() {
   );
 
   return (
-    <main className="app-shell">
-      <header className="topbar">
-        <a className="brand" href="#" aria-label="SelfHeal Console home">
-          <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>
-          <span>selfheal<span className="brand-light">/console</span></span>
+    <div className="app-shell">
+      <aside className="sidebar">
+        <a className="brand" href="#overview" aria-label="SelfHeal Operations home">
+          <span className="brand-mark" aria-hidden="true">S</span>
+          <span className="brand-copy"><strong>SelfHeal</strong><span>Operations</span></span>
         </a>
-        <div className="topbar-right">
+        <nav className="side-nav" aria-label="Workspace navigation">
+          <a href="#overview"><span className="nav-glyph" aria-hidden="true">01</span>Overview</a>
+          <a href="#telemetry"><span className="nav-glyph" aria-hidden="true">02</span>Telemetry</a>
+          <a href="#execution"><span className="nav-glyph" aria-hidden="true">03</span>Agent execution</a>
+          <a href="#approval"><span className="nav-glyph" aria-hidden="true">04</span>Approval</a>
+          <a href="#activity"><span className="nav-glyph" aria-hidden="true">05</span>Live activity</a>
+          <a href="#evidence"><span className="nav-glyph" aria-hidden="true">06</span>Evidence</a>
+          <a href="#verification"><span className="nav-glyph" aria-hidden="true">07</span>Verification</a>
+          <a href="#report"><span className="nav-glyph" aria-hidden="true">08</span>Recovery report</a>
+        </nav>
+        <div className="sidebar-footer">
+          <span className="sidebar-caption">Environment</span>
           <span className={`environment-pill ${MOCK_MODE ? "mock" : ""}`}>
-            <span className="environment-dot" />{MOCK_MODE ? "MOCK MODE" : `${ENVIRONMENT} environment`}
+            {MOCK_MODE ? "Mock mode" : `${ENVIRONMENT} environment`}
           </span>
+        </div>
+      </aside>
+
+      <header className="topbar">
+        <div className="topbar-title">
+          <span>Incident response</span>
+          <span className="topbar-separator">/</span>
+          <strong>Operations</strong>
+        </div>
+        <div className="topbar-right">
           <div className="service-statuses" aria-label="Service connections">
-            <span className={`connection-pill ${metricsError ? "disconnected" : "connected"}`}>
-              <i />TicketHub {metricsError ? "offline" : metrics ? "connected" : "checking"}
+            <span className={`connection-pill ${MOCK_MODE ? "mock" : metricsError ? "disconnected" : "connected"}`}>
+              <i />Service {MOCK_MODE ? "mock" : metricsError ? "offline" : metrics ? "connected" : "checking"}
             </span>
-            <span className={`connection-pill ${metricsError ? "disconnected" : metrics ? "connected" : ""}`}>
-              <i />Redis {metricsError ? "unavailable" : metrics ? "connected" : "checking"}
+            <span className={`connection-pill ${MOCK_MODE ? "mock" : metricsError ? "disconnected" : metrics ? "connected" : ""}`}>
+              <i />Queue store {MOCK_MODE ? "mock" : metricsError ? "unavailable" : metrics ? "connected" : "checking"}
             </span>
             <span className={`connection-pill ${agentHealth === "offline" ? "disconnected" : agentHealth === "connected" ? "connected" : ""}`}>
-              <i />Agent {agentHealth === "mock" ? "mock" : agentHealth}
+              <i />Agent {agentHealth === "mock" ? "mock" : agentHealth === "unknown" ? "checking" : agentHealth}
             </span>
-            <span className={`connection-pill ${workerAlive === false ? "disconnected" : workerAlive === true ? "connected" : ""}`}>
-              <i />Worker {workerAlive == null ? "unknown" : workerAlive ? "online" : "offline"}
-            </span>
-            <span className={`connection-pill ${incidentStatus === "escalated" ? "disconnected" : incidentStatus === "resolved" ? "connected" : ""}`}>
-              <i />Incident {STATUS_COPY[incidentStatus] || "idle"}
+            <span className={`connection-pill ${MOCK_MODE ? "mock" : workerAlive === false ? "disconnected" : workerAlive === true ? "connected" : ""}`}>
+              <i />Worker {MOCK_MODE ? "mock" : workerAlive == null ? "unknown" : workerAlive ? "online" : "offline"}
             </span>
           </div>
-          <span className="operator-avatar" title="Operator">OP</span>
+          <span className={`stream-indicator stream-${streamState}`}>
+            {incidentId
+              ? streamState === "live" ? "Stream live" : streamState === "reconnecting" ? "Reconnecting" : streamState === "mock" ? "Scripted demo" : "Connecting"
+              : "No active stream"}
+          </span>
         </div>
       </header>
 
-      <section className="page-heading">
+      <main className="main-column">
+      <section className="page-heading" id="overview">
         <div>
-          <div className="eyebrow"><span className="eyebrow-line" /> OPERATIONS / INCIDENT RESPONSE</div>
-          <h1>Service health</h1>
-          <p>Monitor the ticketing service and guide safe, verified recovery.</p>
+          <h1>Incident operations</h1>
+          <p>Monitor service health and guide evidence-based recovery.</p>
         </div>
         <div className="last-updated">
-          <span className={`live-pulse ${metricsError ? "offline" : ""}`} />
           {metricsError ? "Metrics unavailable" : "Metrics refresh every 2s"}
         </div>
       </section>
 
-      <section className="control-panel panel">
+      <section className="control-panel panel" id="controls">
         <div className="control-copy">
-          <span className="section-kicker">INCIDENT CONTROLS</span>
-          <strong>Trigger a recovery scenario</strong>
-          <span>Start chaos injection and have the agent investigate.</span>
+          <strong>Start an investigation</strong>
+          <span>Inject the selected service scenario and ask the agent to investigate.</span>
         </div>
         <div className="control-actions">
           <label className="scenario-select">
-            <span className="sr-only">Scenario</span>
+            <span>Scenario</span>
             <select value={scenario} onChange={(event) => setScenario(event.target.value)} disabled={busy !== ""}>
               {SCENARIOS.map((item) => <option value={item} key={item}>{item.replaceAll("_", " ")}</option>)}
             </select>
-            <span className="select-chevron" aria-hidden="true">⌄</span>
           </label>
-          <button className="button button-primary" onClick={handleStart} disabled={busy !== ""}>
-            {busy === "start" ? <span className="spinner" /> : <span aria-hidden="true">＋</span>}
+          <button type="button" className="button button-primary" onClick={handleStart} disabled={busy !== ""}>
+            {busy === "start" ? <span className="spinner" aria-hidden="true" /> : null}
             {busy === "start" ? "Starting…" : "Start incident"}
           </button>
-          <button className="button button-secondary" onClick={handleReset} disabled={busy !== ""}>
-            {busy === "reset" ? <span className="spinner dark" /> : <span aria-hidden="true">↻</span>}
-            Reset
+          <button type="button" className="button button-secondary" onClick={handleReset} disabled={busy !== ""}>
+            {busy === "reset" ? <span className="spinner dark" aria-hidden="true" /> : null}
+            Reset scenario
           </button>
         </div>
       </section>
 
       {(error || message) && (
         <div className={`notice ${error ? "notice-error" : "notice-success"}`} role={error ? "alert" : "status"}>
-          <span aria-hidden="true">{error ? "!" : "✓"}</span>
-          {error || message}
-          <button className="notice-dismiss" onClick={() => { setError(""); setMessage(""); }} aria-label="Dismiss">×</button>
+          <span>{error ? "Request failed" : "Update"}</span>
+          <p>{error || message}</p>
+          <button type="button" className="notice-dismiss" onClick={() => { setError(""); setMessage(""); }} aria-label="Dismiss message">×</button>
         </div>
       )}
 
-      <section className="metrics-section">
+      <section className="metrics-section" id="telemetry">
         <div className="section-heading">
           <div>
-            <span className="section-kicker">LIVE TELEMETRY</span>
-            <h2>Service metrics</h2>
+            <h2>Live telemetry</h2>
           </div>
           {metricsError && <span className="inline-error">{metricsError}</span>}
         </div>
         {orderTicketGap > 0 && (
           <div className="mismatch-alert" role="status">
-            <strong>Silent failure signal</strong>
+            <strong>Order and ticket totals differ</strong>
             <span>{formatNumber(orderTicketGap)} accepted order(s) have not yet produced a ticket.</span>
           </div>
         )}
         <div className="metrics-grid">
-          <MetricCard label="Orders" value={formatNumber(metricValues.orders_total)} note="Total accepted" icon="↗" />
-          <MetricCard label="Tickets issued" value={formatNumber(metricValues.tickets_issued_total)} note="Successfully delivered" icon="✳" />
-          <MetricCard label="Queue depth" value={formatNumber(metricValues.queue_depth)} note="Messages waiting" icon="≋" tone={Number(metricValues.queue_depth) > 0 ? "metric-warn" : ""} />
-          <MetricCard label="Oldest message" value={formatAge(metricValues.oldest_msg_age_s)} note="Queue message age" icon="◷" />
-          <MetricCard label="Worker status" value={workerAlive == null ? "—" : workerAlive ? "Healthy" : "Offline"} note={workerAlive == null ? "Awaiting telemetry" : `Heartbeat ${formatAge(metricValues.worker_heartbeat_age_s)} ago`} icon={workerAlive ? "✓" : "!"} tone={workerAlive === false ? "metric-danger" : ""} />
-          <MetricCard label="HTTP responses" value={<span className="response-values"><span>{formatNumber(metricValues.http_2xx)} <small>2xx</small></span><i /><span className="response-error">{formatNumber(metricValues.http_5xx)} <small>5xx</small></span></span>} note="Successful vs failed" icon="⇄" />
+          {metrics ? (
+            <>
+              <MetricCard label="Accepted orders" value={formatNumber(metricValues.orders_total)} note="Total orders" />
+              <MetricCard label="Tickets issued" value={formatNumber(metricValues.tickets_issued_total)} note="Delivered tickets" />
+              <MetricCard label="Queue depth" value={formatNumber(metricValues.queue_depth)} note="Messages waiting" tone={Number(metricValues.queue_depth) > 0 ? "metric-warn" : ""} />
+              <MetricCard label="Oldest message" value={formatAge(metricValues.oldest_msg_age_s)} note="Current queue age" />
+              <MetricCard label="Worker" value={workerAlive == null ? "Unknown" : workerAlive ? "Online" : "Offline"} note={workerAlive == null ? "No heartbeat available" : `Heartbeat ${formatAge(metricValues.worker_heartbeat_age_s)} ago`} tone={workerAlive === false ? "metric-danger" : ""} />
+              <MetricCard label="Dead-letter queue" value={formatNumber(metricValues.dead_letter_depth)} note="Messages held for review" tone={Number(metricValues.dead_letter_depth) > 0 ? "metric-warn" : ""} />
+            </>
+          ) : metricsError ? (
+            <div className="metrics-unavailable" role="status">Service metrics could not be loaded. Check the service connection and retry.</div>
+          ) : (
+            <div className="metrics-loading" role="status" aria-label="Loading service metrics">
+              {["orders", "tickets", "queue", "age", "worker", "dead-letter queue"].map((item) => (
+                <div className="metric-skeleton" key={item}><span /><strong /><small /></div>
+              ))}
+            </div>
+          )}
         </div>
+        {metrics && (
+          <div className="telemetry-summary">
+            <span>Requests <strong>{formatNumber(metricValues.requests_total)}</strong></span>
+            <span>HTTP 2xx <strong>{formatNumber(metricValues.http_2xx)}</strong></span>
+            <span>HTTP 5xx <strong>{formatNumber(metricValues.http_5xx)}</strong></span>
+          </div>
+        )}
       </section>
 
       <section className="incident-layout">
         <div className="incident-column">
           <div className={`status-banner status-${incidentStatus || "idle"}`}>
-            <div className="status-icon" aria-hidden="true">{incidentStatus === "resolved" ? "✓" : incidentStatus === "escalated" ? "↑" : incidentStatus === "awaiting_approval" ? "Ⅱ" : incidentStatus ? "◌" : "—"}</div>
             <div className="status-copy">
-              <span className="section-kicker">INCIDENT STATUS</span>
-              <strong>{STATUS_COPY[incidentStatus] || "No active incident"}</strong>
-              <span>{incidentId ? `ID ${incidentId}` : "Start a scenario to begin an investigation."}</span>
+              <strong>{MOCK_MODE && incidentStatus === "resolved" ? "Demo complete" : STATUS_COPY[incidentStatus] || "No active incident"}</strong>
+              <span>{incidentId ? `Incident ID ${incidentId}` : "Start a scenario to begin an investigation."}</span>
             </div>
-            {incidentId && (
-              <span className={`stream-indicator stream-${streamState}`}>
-                <i />{streamState === "live" ? "Live updates" : streamState === "reconnecting" ? "Reconnecting" : streamState === "mock" ? "Scripted demo" : "Connecting"}
-              </span>
-            )}
+            <span className={`incident-state-label ${MOCK_MODE && incidentStatus === "resolved" ? "status-mock" : `status-${incidentStatus || "idle"}`}`}>
+              {MOCK_MODE && incidentStatus === "resolved" ? "Simulation only" : STATUS_COPY[incidentStatus] || "Idle"}
+            </span>
           </div>
 
+          <section className="execution-panel panel" id="execution">
+            <div className="panel-heading">
+              <div>
+                <h2>Recovery process</h2>
+              </div>
+              {incidentId && <span className={`stream-indicator stream-${streamState}`}>{streamState === "live" ? "Live event stream" : streamState === "reconnecting" ? "Reconnecting" : streamState === "mock" ? "Scripted demo" : "Connecting"}</span>}
+            </div>
+            {events.length === 0 ? (
+              <p className="panel-empty">Execution stages appear here as the agent records incident events.</p>
+            ) : (
+              <ol className="execution-steps">
+                {EXECUTION_STAGES.map((stage, index) => {
+                  const stageEvents = events.filter((event) => stage.types.includes(event.type));
+                  const latestEvent = stageEvents[stageEvents.length - 1];
+                  return (
+                    <li className={`execution-step ${latestEvent ? "step-recorded" : ""}`} key={stage.label}>
+                      <span className="step-number">{String(index + 1).padStart(2, "0")}</span>
+                      <div className="step-copy">
+                        <strong>{stage.label}</strong>
+                        <span>{latestEvent ? latestEvent.title || EVENT_STYLE[latestEvent.type]?.label || latestEvent.type : "No event recorded"}</span>
+                      </div>
+                      <span className="step-count">{stageEvents.length ? `${stageEvents.length} ${stageEvents.length === 1 ? "event" : "events"}` : "—"}</span>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </section>
+
+          <span className="anchor-target" id="approval" />
           {showApprovalCard && (
             <section className="approval-card panel">
               <div className="approval-heading">
-                <span className="approval-icon" aria-hidden="true">Ⅱ</span>
                 <div>
-                  <span className="section-kicker">OPERATOR ACTION REQUIRED</span>
-                  <h3>Approval request</h3>
+                  <h2>Approval request</h2>
                 </div>
-                <span className="risk-badge risk-medium">Approval pending</span>
+                <span className="approval-state">Pending decision</span>
               </div>
               {pendingForIncident.length > 0 ? pendingForIncident.map((approval) => {
                 const requestEvent = events.find((event) =>
@@ -677,15 +746,17 @@ function App() {
                     <p>{approval.reason || "The agent is requesting permission to proceed with this action."}</p>
                     {requestEvent && (
                       <div className="approval-context">
-                        <p><strong>Expected impact:</strong> {context.expected_impact || "Apply the proposed recovery action."}</p>
-                        <p><strong>Evidence:</strong> orders {formatNumber(evidenceMetrics.orders_total)}, tickets {formatNumber(evidenceMetrics.tickets_issued_total)}, queue depth {formatNumber(evidenceQueue.depth)}, oldest message {formatAge(evidenceQueue.oldest_age_s)}.</p>
+                        <p><strong>Expected impact</strong>{context.expected_impact || "No expected impact was recorded."}</p>
+                        {Object.keys(evidence).length > 0 && (
+                          <p><strong>Evidence at request</strong>Orders {formatNumber(evidenceMetrics.orders_total)}, tickets {formatNumber(evidenceMetrics.tickets_issued_total)}, queue depth {formatNumber(evidenceQueue.depth)}, oldest message {formatAge(evidenceQueue.oldest_age_s)}.</p>
+                        )}
                       </div>
                     )}
                     <div className="approval-footer">
                       <span className={`risk-badge risk-${approval.risk || "medium"}`}>{approval.risk || "medium"} risk</span>
                       <div className="approval-buttons">
-                        <button className="button button-deny" onClick={() => handleApproval(approval, "deny")} disabled={busy !== ""}>Deny</button>
-                        <button className="button button-approve" onClick={() => handleApproval(approval, "approve")} disabled={busy !== ""}>
+                        <button type="button" className="button button-deny" onClick={() => handleApproval(approval, "deny")} disabled={busy !== ""}>Reject</button>
+                        <button type="button" className="button button-approve" onClick={() => handleApproval(approval, "approve")} disabled={busy !== ""}>
                           {busy === approval.approval_id ? "Submitting…" : "Approve action"}
                         </button>
                       </div>
@@ -695,25 +766,23 @@ function App() {
               }) : (
                 <div className="approval-request">
                   <div className="approval-action">Waiting for approval details</div>
-                  <p>The incident requested operator approval. The pending approval is not available yet; it will be refreshed with the next incident update.</p>
+                  <p>The incident requested operator approval. Pending details have not arrived yet and will refresh with the next incident update.</p>
                 </div>
               )}
             </section>
           )}
 
-          <section className="timeline-section panel">
+          <section className="timeline-section panel" id="activity">
             <div className="panel-heading">
               <div>
-                <span className="section-kicker">INVESTIGATION</span>
-                <h2>Live timeline</h2>
+                <h2>Live activity</h2>
               </div>
               {events.length > 0 && <span className="event-count">{events.length} {events.length === 1 ? "event" : "events"}</span>}
             </div>
             {events.length === 0 ? (
               <div className="empty-timeline">
-                <div className="empty-graphic"><span>◷</span><i /><i /><i /></div>
-                <strong>Waiting for incident activity</strong>
-                <p>Agent observations, decisions, and recovery actions will appear here.</p>
+              <strong>Waiting for incident events</strong>
+              <p>Agent observations, decisions, service actions, and verification results will appear here.</p>
               </div>
             ) : (
               <div className="timeline">
@@ -722,7 +791,7 @@ function App() {
                   const approval = pendingForIncident.find((item) => item.approval_id === event.data?.approval_id)
                     || (event.type === "approval_requested" && pendingForIncident.length === 1 ? pendingForIncident[0] : null);
                   return (
-                    <article className={`timeline-item event-${event.type}`} key={`${eventKey(event)}-${index}`}>
+                    <article className={`timeline-item event-${event.type} ${MOCK_MODE && event.type === "resolved" ? "event-mock" : ""}`} key={`${eventKey(event)}-${index}`}>
                       <div className="timeline-marker" aria-hidden="true">{style.icon}</div>
                       <div className="timeline-content">
                         <div className="timeline-meta">
@@ -731,6 +800,21 @@ function App() {
                         </div>
                         <h3>{event.title || style.label}</h3>
                         {event.detail && <p>{event.detail}</p>}
+                        {event.data?.action && <span className="event-data">Action: {String(event.data.action).replaceAll("_", " ")}</span>}
+                        {event.data?.attempt != null && <span className="event-data">Attempt {event.data.attempt}</span>}
+                        {event.data?.decision && <span className="event-data">Decision: {event.data.decision}</span>}
+                        {event.data?.probe_number != null && (
+                          <span className="event-data">
+                            Probe {event.data.probe_number} of 3
+                            {event.data.probe?.order_id ? `, order ${event.data.probe.order_id}` : ""}
+                            {event.data.probe?.ticket_id ? `, ticket ${event.data.probe.ticket_id}` : ""}
+                          </span>
+                        )}
+                        {event.data?.result && typeof event.data.result === "object" && (
+                          <span className={`event-result ${event.data.result.ok === false ? "result-failed" : event.data.result.ok === true ? "result-passed" : ""}`}>
+                            {event.data.result.detail || (typeof event.data.result.ok === "boolean" ? event.data.result.ok ? "Action succeeded" : "Action failed" : "")}
+                          </span>
+                        )}
                         {event.type === "external_evidence" && Array.isArray(event.data?.sources) && (
                           <ul className="timeline-source-list">
                             {event.data.sources.map((source, sourceIndex) => {
@@ -757,11 +841,10 @@ function App() {
             )}
           </section>
 
-          <section className="evidence-section panel">
+          <section className="evidence-section panel" id="evidence">
             <div className="panel-heading">
               <div>
-                <span className="section-kicker">OLoSTEP / WEB RESEARCH</span>
-                <h2>External evidence</h2>
+                <h2>Evidence</h2>
               </div>
               <span className="evidence-count">{externalEvidenceEvents.reduce(
                 (total, event) => total + (event.data?.sources?.length || 0),
@@ -790,10 +873,9 @@ function App() {
             <p className="evidence-disclaimer">External references are untrusted context. Local TicketHub telemetry determines incident state and recovery.</p>
           </section>
 
-          <section className="verification-section panel">
+          <section className="verification-section panel" id="verification">
             <div className="panel-heading">
               <div>
-                <span className="section-kicker">END-TO-END PROOF</span>
                 <h2>Recovery verification</h2>
               </div>
               <span className="evidence-count">{verificationEvents.length} probes</span>
@@ -827,15 +909,16 @@ function App() {
         <aside className="report-panel panel">
           <div className="panel-heading">
             <div>
-              <span className="section-kicker">INCIDENT SUMMARY</span>
               <h2>Final report</h2>
             </div>
-            <span className="report-icon" aria-hidden="true">▤</span>
           </div>
-          <div className={`report-body ${report ? "" : "report-empty"}`}>
+          <div className={`report-body ${report ? "" : "report-empty"}`} id="report">
             <MarkdownReport markdown={report} />
           </div>
-          {incidentStatus === "resolved" && (
+          {incidentStatus === "resolved" && MOCK_MODE && (
+            <div className="report-footnote demo-footnote"><span>Demo</span> Scripted sequence complete. No service recovery was performed or verified.</div>
+          )}
+          {incidentStatus === "resolved" && !MOCK_MODE && (
             <div className="report-footnote"><span>✓</span> Recovery verified by the agent</div>
           )}
           {incidentStatus === "escalated" && (
@@ -845,10 +928,18 @@ function App() {
       </section>
 
       <footer className="page-footer">
-        <span><span className="footer-mark">S</span> SelfHeal <span className="footer-divider">/</span> Incident response console</span>
-        <span>{MOCK_MODE ? "Local mock data" : `Service ${SERVICE_URL} · Agent ${AGENT_URL}`}</span>
+        <span>SelfHeal incident response console</span>
+        {MOCK_MODE ? (
+          <span>Scripted mock data</span>
+        ) : (
+          <span className="endpoint-list">
+            <span>Service {SERVICE_URL}</span>
+            <span>Agent {AGENT_URL}</span>
+          </span>
+        )}
       </footer>
-    </main>
+      </main>
+    </div>
   );
 }
 
